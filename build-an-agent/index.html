@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Build-An-Agent Workshop</title>
+<meta name="description" content="Build-An-Agent Workshop: a 3D plush workshop where you adopt an AI agent, give it a heart, stuff it, dress it up and take it home.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232346c9'/%3E%3Crect x='20' y='28' width='60' height='42' rx='9' fill='%23d9784a'/%3E%3Cpath d='M36 42v12M64 42v12' stroke='%231b1418' stroke-width='8'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Kabel;src:url(fonts/kabel-bold.ttf) format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:Aklatan;src:url(fonts/aklatan.ttf) format("truetype");font-weight:100 900;font-display:swap}
+/* VOICE: bright toy-store fun where everything is touchable
+   IDEA: a walk-through plush workshop at human scale: storefront, bins of flat skins, heart jar, sound kiosk, big machines
+   PICTURE: the full-screen 3D store itself; you tap, rub, drag and hold real objects, no HTML buttons
+   COLOUR and TYPE: cobalt walls over a white wainscot, yellow and red trim, maple bins; Aklatan for display, Kabel for everything else
+   LAYOUT: full-bleed canvas, a speech-bubble hint on top, a quiet station trail along the bottom */
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#24356f;font-family:Kabel,"Trebuchet MS",system-ui,sans-serif;color:#1b2a6b}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#hud{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:8px;pointer-events:none;width:min(92vw,640px)}
+#hint{z-index:2;position:fixed;left:max(16px,env(safe-area-inset-left));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 26px);max-width:min(440px,calc(100vw - 32px));pointer-events:none;
+ background:rgba(10,16,44,.8);color:#fff;padding:9px 16px 11px 16px;border-radius:10px;border-left:5px solid #ffd23f;font-size:19px;line-height:1.3;text-align:left;text-shadow:0 1px 2px #0009;box-shadow:0 6px 18px #0005;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#hint:before{content:"Objective";display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#ffd23f;margin-bottom:2px}
+#hint.new{animation:sub .35s ease-out}
+@keyframes sub{from{opacity:0;transform:translateX(-14px)}}
+#meter{width:min(70vw,300px);height:16px;border-radius:99px;background:#0f2f9966;overflow:hidden;opacity:0;transition:opacity .3s;margin-top:6px}
+#meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff5f9e);border-radius:99px}
+#meter.show{opacity:1}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(12,18,48,.38) 100%)}
+#fade{position:fixed;inset:0;pointer-events:none;background:#fff4dc;opacity:0;transition:opacity .35s}
+#fade.on{opacity:1}
+#mute{position:fixed;z-index:6;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(10,16,44,.6);color:#fff;display:grid;place-items:center;padding:0;cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#mute svg{width:22px;height:22px}#mute .x{display:none}#mute.off .x{display:inline}#mute.off .w{display:none}#mute:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+#trail{position:fixed;z-index:2;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(56vw,420px);height:10px;border-radius:99px;background:rgba(10,16,44,.55);box-shadow:inset 0 1px 3px #0006,0 0 0 2px rgba(255,255,255,.55);pointer-events:none;overflow:hidden}
+#trail i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#ffd23f,#ff5f9e);transition:width .6s cubic-bezier(.3,1.3,.5,1)}
+#toast{font-family:Aklatan,Kabel,serif;position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 96px);transform:translate(-50%,0) scale(.8);font-size:clamp(22px,4.5vw,34px);font-weight:800;color:#fff;text-shadow:0 4px 0 #e5306b,0 8px 20px #0006;opacity:0;transition:.35s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#nameIn{position:fixed;left:50%;bottom:30%;transform:translateX(-50%);width:200px;font-size:16px;opacity:0;pointer-events:none;border:0;background:transparent;color:transparent}
+#cert{z-index:5;position:fixed;inset:0;display:none;background:#0b1b5cb3;padding:20px;overflow:auto}
+#cert.show{display:grid}
+.keep{margin:auto;background:#fff;border-radius:26px;padding:22px;width:min(1040px,100%);display:grid;gap:16px;box-shadow:0 10px 0 #0f2f99;animation:pop .5s}
+.keep header{text-align:center}.keep h2{font-family:Aklatan,Kabel,serif;font-weight:400;font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 4px;color:#e5306b}
+.keep header p{margin:0;color:#6b74a8;font-size:16px}
+.keep figure{margin:0;display:grid;gap:8px}.keep img{display:block;width:100%;border-radius:14px;background:#eef2ff}
+.keep{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-areas:"h h" "m g" "f f";align-items:start}.keep header{grid-area:h}.main{grid-area:m}.gifs{grid-area:g}.keep footer{grid-area:f}
+.main img{aspect-ratio:9/16;max-height:72vh;object-fit:contain}.gifs{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.gifs img{aspect-ratio:1}
+.keep figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#1b2a6b;font-size:15px}.main figcaption{justify-content:center}
+.btn{font:inherit;font-size:15px;padding:8px 16px;border-radius:99px;border:2px solid #2346c9;color:#2346c9;background:#fff;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.pri{background:#2346c9;color:#fff;font-size:17px;padding:10px 24px}.btn:disabled{opacity:.45;cursor:default}
+.keep footer{display:grid;justify-items:center;gap:8px}.again{background:#e5306b;border-color:#e5306b;color:#fff;font-size:17px;padding:10px 26px}
+.tip{margin:0;color:#6b74a8;font-size:13px;text-align:center}
+@media(max-width:640px){.keep{grid-template-columns:1fr;grid-template-areas:"h" "m" "g" "f"}.main img{max-height:none}.gifs{grid-template-columns:repeat(3,1fr);gap:8px}.gifs figcaption span{display:none}.gifs .btn{width:100%;padding:7px 4px;font-size:13px}.keep{padding:14px}.keep figcaption{flex-wrap:wrap}}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+@media(max-width:600px){#hint{font-size:16px;padding:8px 13px 9px}#trail{width:min(64vw,300px);height:8px}}
+@media(prefers-reduced-motion:reduce){.keep,#hint.new{animation:none}#toast,#fade{transition:none}}
+</style></head><body>
+<canvas id="c" aria-label="A 3D plush workshop. Tap, drag, rub and hold things in the store to make a friend."></canvas>
+<button id="mute" type="button" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="x" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<div id="hud"><div id="meter"><i></i></div></div><div id="hint" role="status">Opening the workshop…</div>
+<div id="vig"></div><div id="trail" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+<div id="toast"></div>
+<div id="fade"></div>
+<input id="nameIn" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Your friend's name">
+<div id="cert" role="dialog" aria-label="Certificate"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/GLTFLoader.js"></script>
+<script>
+/* load the plush models first, then open the workshop; if a model fails, that friend falls back to its hand-built body */
+(()=>{const ids=['clawd','grok','muse','cloud','frog','prism','heart'];window.PLUSH={};
+ /* soften the scanned fabric: lift the dark mottling so the fur reads clean and bright, and lift Grokbot's black just enough to show its fluff */
+ const LOOK={grok:{f:'contrast(.9)',add:'rgb(24,24,32)'},frog:{f:'brightness(1.16) contrast(.8) saturate(1.3)'}},tidy=(id,m)=>{const t=m.map;if(!t||!t.image)return;const L=LOOK[id]||{f:'brightness(1.07) contrast(.86) saturate(1.12)'},c=document.createElement('canvas');c.width=t.image.width;c.height=t.image.height;const x=c.getContext('2d');x.filter=L.f;x.drawImage(t.image,0,0);x.filter='none';if(L.add){x.globalCompositeOperation='lighter';x.fillStyle=L.add;x.fillRect(0,0,c.width,c.height)}
+  const n=new THREE.CanvasTexture(c);n.flipY=false;n.encoding=THREE.sRGBEncoding;n.anisotropy=4;m.map=n;m.color.setScalar(.9);m.roughness=1;m.metalness=0;m.envMapIntensity=.6;m.needsUpdate=true};
+ const run=()=>{const s=document.createElement('script');s.src='js/game.js';document.body.appendChild(s)};
+ if(!THREE.GLTFLoader)return run();const L=new THREE.GLTFLoader();
+ Promise.all(ids.map(id=>new Promise(res=>L.load('models/'+id+'.json?v=3',g=>{g.scene.traverse(o=>{if(o.isMesh&&!PLUSH[id]){o.geometry.computeBoundingBox();o.material.userData.lin=1;tidy(id,o.material);PLUSH[id]={geo:o.geometry,mat:o.material}}});res()},null,()=>res())))).then(run)})();
+</script>
+  <!-- Analytics: GoatCounter (no cookies). Dashboard: https://jennyhuynh.goatcounter.com -->
+  <script data-goatcounter="https://jennyhuynh.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  <script>
+    // Count a game start as an event; the path names the game, the title adds detail
+    function trackEvent(path, title) { try { window.goatcounter && window.goatcounter.count && window.goatcounter.count({ path: path, title: title || path, event: true }); } catch (e) {} }
+    // The first tap on the storefront is what opens the shop
+    document.getElementById("c").addEventListener("pointerup", () => trackEvent("game-start/build-an-agent", "Build-An-Agent Workshop"), { once: true });
+  </script>
+</body></html>
